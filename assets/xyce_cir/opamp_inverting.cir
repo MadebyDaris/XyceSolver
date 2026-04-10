@@ -1,0 +1,37 @@
+* Inverting Operational Amplifier
+
+* Power supplies
+VCC vcc 0 DC 15
+VEE vee 0 DC -15
+
+* Input signal
+Vin input 0 AC 1 SIN(0 0.5 1k)
+
+* Input resistor
+R1 input inv_in 10k
+
+* Feedback resistor (gain = -Rf/R1 = -100k/10k = -10)
+Rf inv_in output 100k
+
+* Non-inverting input to ground
+* (implicit: node 0 is ground)
+
+* Ideal op-amp subcircuit
+.SUBCKT OPAMP inv_in noninv_in output vcc vee
+* Voltage-controlled voltage source (high gain)
+E1 output 0 noninv_in inv_in 100000
+.ENDS
+
+* Op-amp instance
+X1 inv_in 0 output vcc vee OPAMP
+
+* Transient analysis
+.TRAN 1u 5m
+
+* AC analysis  
+.AC DEC 10 10 1MEG
+
+.PRINT TRAN V(input) V(output)
+.PRINT AC VDB(output) VP(output)
+
+.END

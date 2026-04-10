@@ -1,0 +1,142 @@
+#!/usr/bin/env julia
+
+using Plots
+
+include("data_reader.jl")
+include("plot_ac_analysis.jl")
+include("plot_transient.jl")
+
+gr()
+
+function usage()
+    println("Usage: julia graphic.jl [--outdir=DIR] <csv_file1> [csv_file2 ...]")
+    println("Example: julia graphic.jl --outdir=plots ../build/circuit_results.csv")
+end
+
+function sanitize_name(name::AbstractString)
+    return replace(name, r"[^A-Za-z0-9_\-]" => "_")
+end
+
+function detect_analysis_type(data)
+    cols = uppercase.(get_signal_names(data))
+    if any(c -> c == "TIME" || c == "T", cols)
+        return :transient
+    elseif any(c -> c == "FREQ" || c == "FREQUENCY" || occursin("HZ", c), cols)
+        return :ac
+    else
+        return :unknown
+    end
+end
+
+function plot_transient_set(csv_file::AbstractString, data, out_dir::AbstractString, base_name::AbstractString)
+    println("  Analysis: transient")
+    all_signals = get_plot_signals(data)
+
+    if isempty(all_signals)
+        println("  Warning: no transient signals found to plot")
+        return
+    end
+
+    all_plot = joinpath(out_dir, "$(base_name)_transient_all.png")
+    plot_transient_voltages(csv_file, output_file=all_plot, title="Transient - All Signals")
+
+    if length(all_signals) >= 2
+        io_plot = joinpath(out_dir, "$(base_name)_transient_pair.png")
+        plot_transient_voltages(
+            csv_file,
+            nodes=all_signals[1:2],
+            output_file=io_plot,
+            title="Transient - Signal Pair"
+        )
+    end
+end
+
+function plot_ac_set(csv_file::AbstractString, data, out_dir::AbstractString, base_name::AbstractString)
+    println("  Analysis: AC/frequency")
+    all_signals = get_plot_signals(data)
+
+    if isempty(all_signals)
+        println("  Warning: no AC signals found to plot")
+        return
+    end
+
+    bode_plot = joinpath(out_dir, "$(base_name)_bode.png")
+    plot_bode(csv_file, output_file=bode_plot, title="Bode Plot")
+
+    response_plot = joinpath(out_dir, "$(base_name)_frequency_response.png")
+    plot_frequency_response(
+        csv_file,
+        output_file=response_plot,
+        title="Frequency Response",
+        magnitude_only=false
+    )
+end
+
+function process_csv(csv_file::AbstractString, out_dir::AbstractString)
+    if !isfile(csv_file)
+        error("CSV file not found: $csv_file")
+    end
+
+    println("\nProcessing: $csv_file")
+    data = read_simulation_data(csv_file)
+    print_data_summary(data)
+
+    file_base = sanitize_name(splitext(basename(csv_file))[1])
+    analysis = detect_analysis_type(data)
+
+    if analysis == :transient
+        plot_transient_set(csv_file, data, out_dir, file_base)
+    elseif analysis == :ac
+        plot_ac_set(csv_file, data, out_dir, file_base)
+    else
+        println("  Analysis: unknown (trying both transient and AC plots)")
+        try
+            plot_transient_set(csv_file, data, out_dir, file_base)
+        catch e
+            @warn "Transient plotting failed for $csv_file: $e"
+        end
+        try
+            plot_ac_set(csv_file, data, out_dir, file_base)
+        catch e
+            @warn "AC plotting failed for $csv_file: $e"
+        end
+    end
+end
+
+function main()
+    if isempty(ARGS)
+        usage()
+        return
+    end
+
+    out_dir = "plots"
+    csv_files = String[]
+
+    for arg in ARGS
+        if startswith(arg, "--outdir=")
+            out_dir = split(arg, "=", limit=2)[2]
+        else
+            push!(csv_files, arg)
+        end
+    end
+
+    if isempty(csv_files)
+        usage()
+        return
+    end
+
+    mkpath(out_dir)
+    println("Output directory: $out_dir")
+
+    for csv_file in csv_files
+        try
+            process_csv(csv_file, out_dir)
+        catch e
+            @warn "Failed to process $csv_file: $e"
+        end
+    end
+
+    println("\nDone. Generated plots in: $out_dir")
+end
+
+main()

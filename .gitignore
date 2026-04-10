@@ -1,0 +1,33 @@
+# Build directory
+build/
+build-verify/
+build-verify2/
+cmake-build-*/
+trilinos_build/
+xyce_build/
+
+Xyce/
+Trilinos-trilinos-release-12-12-1/
+Trilios/
+
+# Reading material on Xyce
+reading/ 
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Compiled files
+*.o
+*.so
+*.a
+*.dylib
+*.dll
+*.exe
+
+# OS files
+.DS_Store
+Thumbs.db

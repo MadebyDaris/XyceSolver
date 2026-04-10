@@ -1,0 +1,17 @@
+* RC Low-Pass Filter - AC Analysis
+* Frequency response (Bode plot)
+
+* AC voltage source: 1V amplitude
+Vin input 0 AC 1
+
+* RC filter components
+R1 input output 1k
+C1 output 0 1u
+
+* AC analysis: 10 points per decade, 1Hz to 100kHz
+.AC DEC 10 1 100k
+
+* Print frequency response
+.PRINT AC VDB(output) VP(output)
+
+.END

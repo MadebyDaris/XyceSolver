@@ -1,0 +1,18 @@
+* Series RLC Resonant Circuit
+* Demonstrates resonance behavior
+
+* AC voltage source
+Vin input 0 AC 1
+
+* Series RLC
+R1 input n1 100
+L1 n1 n2 10m
+C1 n2 0 100n
+
+* AC analysis around resonance
+.AC DEC 50 100 100k
+
+* Print voltage across capacitor and current
+.PRINT AC VDB(n2) VP(n2) IM(Vin) IP(Vin)
+
+.END

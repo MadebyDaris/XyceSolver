@@ -1,0 +1,17 @@
+* RC Low-Pass Filter - Transient Analysis
+* Step response demonstration
+
+* Pulse input: 0V to 1V step at t=0
+Vin input 0 PULSE(0 1 0 1n 1n 10m 20m)
+
+* RC filter components
+R1 input output 1k
+C1 output 0 1u IC=0
+
+* Transient analysis: 5ms simulation, 1µs timestep
+.TRAN 1u 5m
+
+* Print time-domain results
+.PRINT TRAN V(input) V(output)
+
+.END

@@ -1,0 +1,21 @@
+* Half-Wave Rectifier with Smoothing Capacitor
+
+* AC input: 10V peak, 60Hz
+Vin input 0 SIN(0 10 60)
+
+* Diode (using built-in model)
+D1 input output DMOD
+.MODEL DMOD D(IS=1e-14 N=1.05 RS=0.1)
+
+* Load resistor
+RL output 0 1k
+
+* Smoothing capacitor
+C1 output 0 100u IC=0
+
+* Transient analysis: 3 cycles
+.TRAN 0.1m 50m
+
+.PRINT TRAN V(input) V(output)
+
+.END

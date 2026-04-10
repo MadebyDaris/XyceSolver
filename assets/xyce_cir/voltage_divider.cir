@@ -1,0 +1,19 @@
+* Voltage Divider Circuit
+* Simple resistor divider demonstration
+
+* Voltage source: 5V DC
+Vin input 0 DC 5
+
+* Resistor R1: 1kΩ between input and output
+R1 input output 1k
+
+* Resistor R2: 1kΩ between output and ground
+R2 output 0 1k
+
+* DC Operating Point Analysis
+.OP
+
+* Print results
+.PRINT DC V(input) V(output) I(Vin)
+
+.END
