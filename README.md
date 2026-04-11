@@ -221,7 +221,7 @@ cmake -DXYCE_ROOT=$HOME/XyceInstall/Serial -DTRILINOS_ROOT=$HOME/XyceLibs/Serial
 
 ## Installing Xyce
 
-Refer to the detailed [Building Xyce Guide](docs/BUILDING_XYCE.md) for:
+Refer to the detailed [Building Xyce Guide](docs/build.md) for:
 - Complete dependency installation
 - Building Trilinos
 - Building Xyce with shared/static libraries

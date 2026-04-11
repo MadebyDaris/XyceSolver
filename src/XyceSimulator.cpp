@@ -3,8 +3,6 @@
  * @brief Implementation of Xyce wrapper class
  * Xyce's C++ API wrapper to provide a modern C++ interface
  */
-#define XYCE_AVAILABLE
-
 #include "XyceSimulator.h"
 
 #ifdef XYCE_AVAILABLE

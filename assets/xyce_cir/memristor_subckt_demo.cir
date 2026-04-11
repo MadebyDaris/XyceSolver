@@ -1,0 +1,11 @@
+* Memristor subcircuit demo
+
+.include ../../memristor.sub
+
+Vsrc in 0 SIN(0 1 20k)
+Rload out 0 10k
+Xmem in out memristor Ron=1k Roff=100k Rinit=1k D=10N uv=10F p=1
+
+.tran 1u 200m
+.print tran V(in) V(out)
+.end

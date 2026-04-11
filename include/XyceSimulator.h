@@ -146,7 +146,9 @@ private:
 #else // XYCE_NOT_AVAILABLE
 
 #include <string>
+#include <utility>
 #include <stdexcept>
+#include <vector>
 
 namespace XyceSolver {
 

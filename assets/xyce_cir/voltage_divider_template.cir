@@ -1,0 +1,9 @@
+* Voltage Divider Circuit Template
+
+Vin input 0 DC {{VIN}}
+R1 input output {{R1}}
+R2 output 0 {{R2}}
+
+.OP
+.PRINT DC V(input) V(output) I(Vin)
+.END

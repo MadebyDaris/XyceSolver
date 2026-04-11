@@ -1,0 +1,29 @@
+{
+  "output_dir": "build/batch_results",
+  "jobs": [
+    {
+      "name": "voltage_divider_base",
+      "netlist": "assets/xyce_cir/voltage_divider.cir",
+      "output_prefix": "voltage_divider_base",
+      "analysis": "dc"
+    },
+    {
+      "name": "voltage_divider_sweep",
+      "netlist": "assets/xyce_cir/voltage_divider_template.cir",
+      "output_prefix": "voltage_divider_sweep",
+      "analysis": "dc",
+      "parameters": {
+        "VIN": "5",
+        "R2": "1k"
+      },
+      "sweep": {
+        "param": "R1",
+        "values": [
+          "1k",
+          "5k",
+          "10k"
+        ]
+      }
+    }
+  ]
+}

@@ -7,7 +7,253 @@ Author:  IDIRENE Daris
 */
 
 #include "main.h"
+#include "SimulationManager.h"
 #include "XyceSimulator.h"
+
+#include <map>
+#include <unordered_map>
+
+namespace {
+
+enum class CliOption {
+    Help,
+    Batch,
+    Netlist,
+    Outdir,
+    Prefix,
+    SimLength,
+    Analysis,
+    Param,
+    InspectComponents,
+    Unknown
+};
+
+CliOption parseOption(const std::string& arg) {
+    static const std::unordered_map<std::string, CliOption> optionMap = {
+        {"--help", CliOption::Help},
+        {"-h", CliOption::Help},
+        {"--batch", CliOption::Batch},
+        {"--netlist", CliOption::Netlist},
+        {"--outdir", CliOption::Outdir},
+        {"--prefix", CliOption::Prefix},
+        {"--sim-length", CliOption::SimLength},
+        {"--analysis", CliOption::Analysis},
+        {"--param", CliOption::Param},
+        {"--inspect-components", CliOption::InspectComponents}
+    };
+
+    const auto it = optionMap.find(arg);
+    if (it == optionMap.end()) {
+        return CliOption::Unknown;
+    }
+    return it->second;
+}
+
+#ifdef XYCE_AVAILABLE
+bool needsValue(CliOption option) {
+    switch (option) {
+        case CliOption::Batch:
+        case CliOption::Netlist:
+        case CliOption::Outdir:
+        case CliOption::Prefix:
+        case CliOption::SimLength:
+        case CliOption::Analysis:
+        case CliOption::Param:
+        case CliOption::InspectComponents:
+            return true;
+        case CliOption::Help:
+        case CliOption::Unknown:
+        default:
+            return false;
+    }
+}
+#endif
+
+void print_component_inspection(const std::vector<XyceSolver::Component>& components) {
+    std::cout << "Detected components: " << components.size() << "\n";
+    for (const auto& component : components) {
+        std::cout << "- " << component.instanceName
+                  << " kind=" << XyceSolver::toString(component.kind)
+                  << " model=" << component.modelOrSubtype
+                  << " at " << component.sourceFile << ":" << component.lineNumber;
+
+        if (component.recognizedSubcircuit) {
+            std::cout << " subckt=" << component.recognizedSubcircuitName
+                      << " from " << component.recognizedSubcircuitFile;
+        }
+        std::cout << "\n";
+
+        if (!component.characteristics.empty()) {
+            std::cout << "  characteristics:";
+            bool first = true;
+            for (const auto& kv : component.characteristics) {
+                std::cout << (first ? " " : ", ") << kv.first << "=" << kv.second;
+                first = false;
+            }
+            std::cout << "\n";
+        }
+    }
+}
+
+bool run_component_inspection_mode(int argc, char* argv[]) {
+    std::string inspectPath;
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (parseOption(arg) == CliOption::InspectComponents && i + 1 < argc) {
+            inspectPath = argv[++i];
+        }
+    }
+
+    if (inspectPath.empty()) {
+        return false;
+    }
+
+    XyceSolver::SimulationManager manager(/*verbose=*/false);
+    std::vector<XyceSolver::Component> components;
+    std::string errorMessage;
+    if (!manager.inspectComponents(inspectPath, components, errorMessage)) {
+        std::cerr << "Component inspection failed: " << errorMessage << "\n";
+        return false;
+    }
+
+    std::cout << "Component inspection for: " << inspectPath << "\n";
+    print_component_inspection(components);
+    return true;
+}
+
+#ifdef XYCE_AVAILABLE
+void print_usage() {
+    std::cout << "Usage:\n";
+    std::cout << "  XyceSolver                        # run built-in examples\n";
+    std::cout << "  XyceSolver <netlist.cir>          # legacy file-based mode\n";
+    std::cout << "  XyceSolver --inspect-components <netlist.cir>  # parse netlist components and subcircuits\n";
+    std::cout << "  XyceSolver --batch <config.json>  # run batch config\n";
+    std::cout << "  XyceSolver --netlist <file> [--outdir dir] [--prefix name] [--sim-length tag] [--analysis auto|transient|ac|dc] [--param K=V ...]\n";
+}
+
+bool parseKeyValue(const std::string& input, std::string& key, std::string& value) {
+    const std::size_t eqPos = input.find('=');
+    if (eqPos == std::string::npos || eqPos == 0 || eqPos + 1 >= input.size()) {
+        return false;
+    }
+    key = input.substr(0, eqPos);
+    value = input.substr(eqPos + 1);
+    return true;
+}
+
+bool run_cli_mode(int argc, char* argv[]) {
+    std::string batchConfigPath;
+    std::string netlistPath;
+    std::string outputDirectory = "build";
+    std::string outputPrefix = "run";
+    std::string simulationLengthTag;
+    XyceSolver::AnalysisType analysisType = XyceSolver::AnalysisType::Auto;
+    std::map<std::string, std::string> parameters;
+
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        const CliOption option = parseOption(arg);
+        if (option == CliOption::Unknown) {
+            if (arg.rfind("--", 0) == 0) {
+                std::cerr << "Unknown option: " << arg << "\n";
+                print_usage();
+                return false;
+            }
+            netlistPath = arg;
+            continue;
+        }
+
+        if (option == CliOption::Help) {
+            print_usage();
+            return true;
+        }
+
+        if (needsValue(option) && i + 1 >= argc) {
+            std::cerr << "Missing value for option: " << arg << "\n";
+            return false;
+        }
+
+        switch (option) {
+            case CliOption::Batch:
+                batchConfigPath = argv[++i];
+                break;
+            case CliOption::Netlist:
+                netlistPath = argv[++i];
+                break;
+            case CliOption::Outdir:
+                outputDirectory = argv[++i];
+                break;
+            case CliOption::Prefix:
+                outputPrefix = argv[++i];
+                break;
+            case CliOption::SimLength:
+                simulationLengthTag = argv[++i];
+                break;
+            case CliOption::Analysis:
+                analysisType = XyceSolver::parseAnalysisType(argv[++i]);
+                break;
+            case CliOption::Param: {
+                std::string key;
+                std::string value;
+                if (!parseKeyValue(argv[++i], key, value)) {
+                    std::cerr << "Invalid parameter format. Use --param KEY=VALUE\n";
+                    return false;
+                }
+                parameters[key] = value;
+                break;
+            }
+            case CliOption::InspectComponents:
+                ++i;
+                break;
+            case CliOption::Help:
+            case CliOption::Unknown:
+            default:
+                break;
+        }
+    }
+
+    XyceSolver::SimulationManager manager(/*verbose=*/true);
+
+    if (!batchConfigPath.empty()) {
+        XyceSolver::BatchRunSummary summary;
+        std::string errorMessage;
+        if (!manager.runBatchFromFile(batchConfigPath, summary, errorMessage)) {
+            std::cerr << "Batch execution failed: " << errorMessage << "\n";
+            return false;
+        }
+
+        std::cout << "Batch completed. total=" << summary.runs.size()
+                  << " success=" << summary.successCount()
+                  << " failed=" << summary.failureCount() << "\n";
+        return summary.failureCount() == 0;
+    }
+
+    if (!netlistPath.empty()) {
+        const auto run = manager.runSingle(
+            netlistPath,
+            outputDirectory,
+            outputPrefix,
+            simulationLengthTag,
+            parameters,
+            analysisType
+        );
+        if (!run.success) {
+            std::cerr << "Run failed: " << run.errorMessage << "\n";
+            return false;
+        }
+
+        std::cout << "Run completed.\n";
+        std::cout << "  PRN: " << run.outputPrnFile << "\n";
+        std::cout << "  CSV: " << run.outputCsvFile << "\n";
+        std::cout << "  META: " << run.metadataFile << "\n";
+        return true;
+    }
+
+    return false;
+}
+#endif
+
+} // namespace
 
 void print_version() {
     std::cout << "===========================================\n";
@@ -17,7 +263,7 @@ void print_version() {
               << XYCESOLVER_VERSION_PATCH << "\n";
     std::cout << "===========================================\n";
     std::cout << "\n";
-    std::cout << "This project is for learning Xyce circuit simulation.\n";
+    std::cout << "This project is gives bindings for Xyce circuit simulation.\n";
     std::cout << "Xyce is Sandia National Laboratories' parallel circuit simulator.\n";
     std::cout << "===========================================\n";
 }
@@ -128,8 +374,22 @@ void run_file_based_example(const std::string& netlist_file) {
 int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[]) {
     print_version();
 
+    if (argc > 1 && run_component_inspection_mode(argc, argv)) {
+        return 0;
+    }
+    if (argc > 1 && std::string(argv[1]) == "--inspect-components") {
+        return 1;
+    }
+
 #ifdef XYCE_AVAILABLE
     std::cout << "Xyce Library: AVAILABLE ✓\n\n";
+
+    if (argc > 1 && run_cli_mode(argc, argv)) {
+        return 0;
+    }
+    if (argc > 1 && std::string(argv[1]).rfind("--", 0) == 0) {
+        return 1;
+    }
     
     // Example 1: Simple amplifier from netlist string
     run_simple_amplifier_example();
