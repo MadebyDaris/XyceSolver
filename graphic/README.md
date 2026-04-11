@@ -74,8 +74,14 @@ julia --project=. graphic.jl --outdir=../build/plots ../build/rc_filter_transien
 Behavior:
 - Detects transient vs AC by column names (`TIME`, `FREQ`, etc.)
 - Transient: creates all-signals and signal-pair plots
+- Transient: also creates current-only traces (`*_transient_current.png`) when `I(...)` columns exist
 - AC: creates Bode and frequency-response plots
 - Unknown: attempts both plot families
+
+Input handling:
+- You can pass one or more `.prn`/`.csv` files
+- You can pass a directory (all `.prn`/`.csv` files in that directory are processed)
+- If you pass a netlist (`.cir`), the script tries to discover nearby generated outputs and errors with guidance if none are found
 
 ### 3. Plot AC Analysis Results (Julia)
 

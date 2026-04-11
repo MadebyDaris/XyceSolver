@@ -1,0 +1,23 @@
+{
+  "output_dir": "build/batch_plugin_results",
+  "plugin_paths": [
+    "/home/daris/Documents/workspace/memristor_proj/mmrstor/build/plugins/local_build/librlcplugin.so"
+  ],
+  "jobs": [
+    {
+      "name": "custom_model_global_plugin",
+      "netlist": "assets/xyce_cir/jogglekar_memristor.cir",
+      "output_prefix": "custom_model_global_plugin",
+      "analysis": "transient"
+    },
+    {
+      "name": "custom_model_job_override",
+      "netlist": "voltage_divider.cir",
+      "output_prefix": "custom_model_job_override",
+      "analysis": "transient",
+      "plugin_paths": [
+        "/home/daris/Documents/workspace/memristor_proj/mmrstor/build/plugins/local_build/librlcplugin.so"
+      ]
+    }
+  ]
+}

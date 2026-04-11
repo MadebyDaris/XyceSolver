@@ -218,7 +218,7 @@ function plot_iv_characteristic(csv_file::AbstractString;
             resolved_voltage_col = in_col
             resolved_voltage_minus_col = out_col
         else
-            resolved_voltage_col = _find_column_name(data, ["V(IN,OUT)", "V(IN-OU   T)", "V(IN)", "V(INPUT)", "V(OUT)", "V(OUTPUT)"])
+            resolved_voltage_col = _find_column_name(data, ["V(IN,OUT)", "V(IN-OUT)", "V(IN)", "V(INPUT)", "V(N001)", "V(OUT)", "V(OUTPUT)"])
         end
     else
         resolved_voltage_col = _find_column_name(data, [resolved_voltage_col])
@@ -228,7 +228,7 @@ function plot_iv_characteristic(csv_file::AbstractString;
     end
 
     if isempty(resolved_current_col)
-        resolved_current_col = _find_column_name(data, ["I(VSRC)", "I(VIN)", "I(V1)"])
+        resolved_current_col = _find_column_name(data, ["I(VSRC)", "I(VIN)", "I(V1)", "I(V)"])
     else
         resolved_current_col = _find_column_name(data, [resolved_current_col])
     end

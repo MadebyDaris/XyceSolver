@@ -8,6 +8,82 @@ include("plot_transient.jl")
 
 gr()
 
+function is_data_file(path::AbstractString)
+    ext = lowercase(splitext(path)[2])
+    return ext == ".csv" || ext == ".prn"
+end
+
+function discover_data_files_in_dir(dir_path::AbstractString)
+    files = String[]
+    for entry in readdir(dir_path)
+        full = joinpath(dir_path, entry)
+        if isfile(full) && is_data_file(full)
+            push!(files, abspath(full))
+        end
+    end
+    sort!(files)
+    return files
+end
+
+function resolve_data_inputs(raw_inputs::Vector{String})
+    resolved = String[]
+
+    for input_path in raw_inputs
+        abs_input = abspath(input_path)
+
+        if isdir(abs_input)
+            discovered = discover_data_files_in_dir(abs_input)
+            if isempty(discovered)
+                @warn "No .prn/.csv files found in directory: $input_path"
+            else
+                append!(resolved, discovered)
+            end
+            continue
+        end
+
+        if isfile(abs_input)
+            if is_data_file(abs_input)
+                push!(resolved, abs_input)
+                continue
+            end
+
+            ext = lowercase(splitext(abs_input)[2])
+            if ext == ".cir" || ext == ".sp" || ext == ".spice"
+                stem = splitext(basename(abs_input))[1]
+                parent = dirname(abs_input)
+                candidates = String[
+                    joinpath(parent, stem * ".prn"),
+                    joinpath(parent, stem * ".csv"),
+                    joinpath(parent, "build", stem * ".prn"),
+                    joinpath(parent, "build", stem * ".csv"),
+                    joinpath(parent, "build", "batch_plugin_results"),
+                    joinpath(dirname(parent), "build")
+                ]
+
+                found = String[]
+                for c in candidates
+                    if isdir(c)
+                        append!(found, discover_data_files_in_dir(c))
+                    elseif isfile(c) && is_data_file(c)
+                        push!(found, abspath(c))
+                    end
+                end
+
+                if isempty(found)
+                    error("Input appears to be a netlist ($input_path), but no matching .prn/.csv was found. Pass the generated .prn/.csv path or a directory containing outputs.")
+                end
+
+                append!(resolved, unique(found))
+                continue
+            end
+        end
+
+        error("Input not found or unsupported: $input_path")
+    end
+
+    return unique(resolved)
+end
+
 function usage()
     println("Usage: julia graphic.jl [--outdir=DIR] <data_file1> [data_file2 ...]")
     println("Supported input formats: .csv, .prn")
@@ -48,6 +124,18 @@ function plot_transient_set(csv_file::AbstractString, data, out_dir::AbstractStr
             nodes=all_signals[1:2],
             output_file=io_plot,
             title="Transient - Signal Pair"
+        )
+    end
+
+    current_signals = filter(s -> startswith(uppercase(s), "I("), all_signals)
+    if !isempty(current_signals)
+        current_plot = joinpath(out_dir, "$(base_name)_transient_current.png")
+        plot_transient_voltages(
+            csv_file,
+            nodes=current_signals,
+            output_file=current_plot,
+            title="Transient - Current Signals",
+            ylabel="Current (A)"
         )
     end
 
@@ -139,18 +227,30 @@ function main()
         return
     end
 
+    data_files = resolve_data_inputs(data_files)
+    if isempty(data_files)
+        error("No input data files to process.")
+    end
+
+    out_dir = abspath(out_dir)
     mkpath(out_dir)
     println("Output directory: $out_dir")
+    println("Input files: $(length(data_files))")
 
+    failed = 0
     for data_file in data_files
         try
             process_data_file(data_file, out_dir)
         catch e
             @warn "Failed to process $data_file: $e"
+            failed += 1
         end
     end
 
     println("\nDone. Generated plots in: $out_dir")
+    if failed > 0
+        error("$failed input file(s) failed to process")
+    end
 end
 
 main()

@@ -6,6 +6,9 @@ This guide explains how to build Xyce and integrate it into the XyceSolver proje
 
 Xyce uses **Autotools** (configure/make) for its build system, not CMake. The helper scripts below can build either a shared or static Xyce installation.
 
+For additional background on ADMS and plugin-based Verilog-A integration, see:
+- https://knowm.org/build-xyce-from-source-for-adms-verilog-a-model-integration/
+
 ## Prerequisites
 
 ### System Dependencies (Ubuntu/Debian)
@@ -97,6 +100,8 @@ cd /path/to/XyceSolver
 - `--enable-stokhos`: Enables Stokhos package
 - `--enable-amesos2`: Enables Amesos2 package
 - `CXXFLAGS="-O3 -fPIC"`: Position-independent code (required for shared libs)
+
+These shared/shareable options are required when you want to load custom Verilog-A model plugins with `Xyce -plugin <plugin.so>`.
 
 **What this does:**
 - Configures Xyce with shared library support
@@ -243,6 +248,38 @@ export LD_LIBRARY_PATH=$HOME/XyceInstall/Serial/lib:$LD_LIBRARY_PATH
 ```bash
 make -j1 ADMS_CXXFLAGS="-O1"
 ```
+
+### Verilog-A plugin tooling missing (`buildxyceplugin` not found)
+
+If `buildxyceplugin` is missing after install, verify:
+- Xyce was built with `--enable-shared` and `--enable-xyce-shareable`
+- ADMS toolchain is available (`admsXml` in `PATH`)
+- install step completed successfully (`make install`)
+
+Quick checks:
+
+```bash
+command -v admsXml
+command -v buildxyceplugin
+Xyce -h | grep -i plugin
+```
+
+### Batch JSON plugin configuration
+
+`XyceSolver --batch` supports plugin paths at two levels:
+- root-level `plugin_paths`: defaults used by every job
+- per-job `plugin_paths`: optional override for that specific job
+
+Example file:
+- `assets/xyce_cir/batch_plugin_example.json`
+
+Run:
+
+```bash
+./XyceSolver --batch ../assets/xyce_cir/batch_plugin_example.json
+```
+
+Before running, replace placeholder `.so` paths with real plugin outputs from `buildxyceplugin`.
 
 ### Trilinos version mismatch
 

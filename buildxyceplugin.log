@@ -1,0 +1,3 @@
+buildxyceplugin log begun at Sat Apr 11 03:02:55 PM CEST 2026\n
+ script invoked as: \n /usr/local/XyceNF_7.10/bin/buildxyceplugin.sh -o rlcplugin /home/daris/Documents/workspace/memristor_proj/mmrstor/Xyce/user_plugin/rlc.va /home/daris/Documents/workspace/memristor_proj/mmrstor/build/plugins
+ ----------------

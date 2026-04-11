@@ -49,7 +49,7 @@ make
 ./scripts/build_trilinos.sh /path/to/Trilinos $HOME/XyceLibs/Serial shared
 ```
 
-See [Building Xyce Guide](docs/BUILDING_XYCE.md) for detailed Trilinos setup.
+See [Building Xyce Guide](docs/build.md) for detailed Trilinos setup.
 
 #### Step 2: Build Xyce
 
@@ -61,6 +61,9 @@ This builds Xyce with:
 - `--enable-shared`: Dynamic library support (`.so` files)
 - `--enable-xyce-shareable`: Shareable executable
 - Full API access for C++ integration
+
+This is also the required baseline for custom Verilog-A models loaded via plugin.
+Reference article: [Build Xyce from Source for ADMS Verilog-A Model Integration](https://knowm.org/build-xyce-from-source-for-adms-verilog-a-model-integration/).
 
 #### Step 3: Build the Project
 
@@ -81,6 +84,51 @@ export LD_LIBRARY_PATH=$HOME/XyceInstall/Serial/lib:$LD_LIBRARY_PATH
 # Run examples
 ./XyceSolver
 ./XyceSolver ../assets/xyce_cir/cs_amplifier.cir
+```
+
+### Custom Verilog-A Workflow (Plugin-Based)
+
+Xyce does not directly import `.va` models from a netlist at runtime. Verilog-A models must be converted and compiled into a plugin (`.so`) first, then loaded with `-plugin`.
+
+Example flow:
+
+```bash
+# Build plugin from Verilog-A files (tool is installed with ADMS-capable Xyce)
+buildxyceplugin -o mymodels *.va /path/to/plugins
+
+# Run a circuit using that plugin
+./XyceSolver --netlist ../assets/xyce_cir/my_circuit.cir \
+    --plugin /path/to/plugins/mymodels.so
+```
+
+For batch mode, plugin paths can be supplied in JSON under `plugin_paths`.
+
+See an end-to-end batch example at:
+- `assets/xyce_cir/batch_plugin_example.json`
+
+Run it with:
+
+```bash
+./XyceSolver --batch ../assets/xyce_cir/batch_plugin_example.json
+```
+
+Update the placeholder plugin `.so` paths in that file before running.
+
+### Simple Joglekar Memristor Example
+
+The project includes a simple Joglekar-style memristor circuit in:
+- `assets/xyce_cir/jogglekar_memristor.cir`
+
+Run and export results:
+
+```bash
+./XyceSolver --netlist ../assets/xyce_cir/jogglekar_memristor.cir --outdir .
+```
+
+Generate transient + I-V plots:
+
+```bash
+julia --project=../graphic ../graphic/graphic.jl --outdir=./plots ./run_*.prn
 ```
 
 ## Project Structure
