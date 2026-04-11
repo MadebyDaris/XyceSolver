@@ -6,7 +6,7 @@ cmake-build-*/
 trilinos_build/
 xyce_build/
 
-Xyce/
+# Xyce/
 Trilinos-trilinos-release-12-12-1/
 Trilios/
 

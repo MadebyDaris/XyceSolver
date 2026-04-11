@@ -25,12 +25,14 @@ struct SimulationJobConfig {
     std::string outputPrefix;
     AnalysisType analysisType = AnalysisType::Auto;
     std::map<std::string, std::string> parameters;
+    std::vector<std::string> pluginLibraries;
     bool hasSweep = false;
     SweepDefinition sweep;
 };
 
 struct BatchConfig {
     std::string outputDirectory = "batch_results";
+    std::vector<std::string> pluginLibraries;
     std::vector<SimulationJobConfig> jobs;
 };
 

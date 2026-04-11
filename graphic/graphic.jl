@@ -50,6 +50,19 @@ function plot_transient_set(csv_file::AbstractString, data, out_dir::AbstractStr
             title="Transient - Signal Pair"
         )
     end
+
+    iv_plot = joinpath(out_dir, "$(base_name)_iv.png")
+    try
+        plot_iv_characteristic(
+            csv_file,
+            output_file=iv_plot,
+            title="I-V Characteristic (First Cycle)",
+            cycle_selection=:first,
+            cycle_overlay=false
+        )
+    catch e
+        @warn "I-V plotting failed for $csv_file: $e"
+    end
 end
 
 function plot_ac_set(csv_file::AbstractString, data, out_dir::AbstractString, base_name::AbstractString)

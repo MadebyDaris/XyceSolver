@@ -44,6 +44,7 @@ public:
         const std::string& outputPrefix,
         const std::string& simulationLengthTag,
         const std::map<std::string, std::string>& parameters,
+        const std::vector<std::string>& pluginLibraries,
         AnalysisType analysisType
     ) const;
 

@@ -23,9 +23,19 @@ namespace XyceSolver {
 
 namespace {
 
-std::vector<std::string> buildXyceArgs(const std::string& netlistFile, const std::string& outputFile) {
+std::vector<std::string> buildXyceArgs(
+    const std::string& netlistFile,
+    const std::string& outputFile,
+    const std::vector<std::string>& pluginLibraries
+) {
     std::vector<std::string> args;
     args.push_back("Xyce");
+    for (const auto& plugin : pluginLibraries) {
+        if (!plugin.empty()) {
+            args.push_back("-plugin");
+            args.push_back(plugin);
+        }
+    }
     if (!outputFile.empty()) {
         args.push_back("-o");
         args.push_back(outputFile);
@@ -155,6 +165,7 @@ public:
     TimeStepCallback callback;
     std::string output_suffix;
     std::vector<std::pair<std::string, std::string>> netlist_params;
+    std::vector<std::string> plugin_libraries;
 
     Impl(bool verbose_mode)
         : netlist_loaded(false), verbose(verbose_mode) {
@@ -251,6 +262,10 @@ void XyceSimulator::setNetlistParameters(const std::vector<std::pair<std::string
     pimpl_->netlist_params = params;
 }
 
+void XyceSimulator::setPluginLibraries(const std::vector<std::string>& pluginLibraries) {
+    pimpl_->plugin_libraries = pluginLibraries;
+}
+
 std::string XyceSimulator::getPrnFilePath() const {
     if (!pimpl_->prn_file_path.empty()) {
         return pimpl_->prn_file_path;
@@ -295,6 +310,28 @@ bool XyceSimulator::exportToCSV(const std::string& prn_file, const std::string& 
     }
     
     std::ifstream ifs(input_file);
+    if (!ifs.is_open()) {
+        // Try known/fallback output locations when caller passed a stale relative path.
+        std::vector<std::string> fallbackCandidates;
+        if (!pimpl_->prn_file_path.empty() && pimpl_->prn_file_path != input_file) {
+            fallbackCandidates.push_back(pimpl_->prn_file_path);
+        }
+
+        const std::string detected = detectGeneratedPrn(pimpl_->netlist_file, pimpl_->output_suffix);
+        if (!detected.empty() && detected != input_file && detected != pimpl_->prn_file_path) {
+            fallbackCandidates.push_back(detected);
+        }
+
+        for (const auto& candidate : fallbackCandidates) {
+            ifs.close();
+            ifs.open(candidate);
+            if (ifs.is_open()) {
+                input_file = candidate;
+                break;
+            }
+        }
+    }
+
     if (!ifs.is_open()) {
         if (pimpl_->verbose) {
             std::cerr << "[Xyce] Failed to open .prn file: " << input_file << std::endl;
@@ -388,7 +425,7 @@ SimulationResult XyceSimulator::run() {
         }
         xyce.setWorkingDirectory(Utils::directoryName(pimpl_->netlist_file));
 
-        const std::vector<std::string> args = buildXyceArgs(pimpl_->netlist_file, "");
+        const std::vector<std::string> args = buildXyceArgs(pimpl_->netlist_file, "", pimpl_->plugin_libraries);
         Xyce::Circuit::Simulator::RunStatus initStatus = initializeWithArgs(xyce, args);
         if (!isSuccessStatus(initStatus)) {
             result.error_message = "Xyce initialize failed for netlist: " + pimpl_->netlist_file;
@@ -449,7 +486,7 @@ SimulationResult XyceSimulator::run_output(std::string output_file) {
         }
         xyce.setWorkingDirectory(Utils::directoryName(pimpl_->netlist_file));
 
-        const std::vector<std::string> args = buildXyceArgs(pimpl_->netlist_file, resolvedOutputFile);
+        const std::vector<std::string> args = buildXyceArgs(pimpl_->netlist_file, resolvedOutputFile, pimpl_->plugin_libraries);
         Xyce::Circuit::Simulator::RunStatus initStatus = initializeWithArgs(xyce, args);
         if (!isSuccessStatus(initStatus)) {
             result.error_message = "Xyce initialize failed for netlist: " + pimpl_->netlist_file;

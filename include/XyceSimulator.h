@@ -113,6 +113,11 @@ public:
     void setNetlistParameters(const std::vector<std::pair<std::string, std::string>>& params);
 
     /**
+     * @brief Set Xyce plugin libraries to load at runtime
+     */
+    void setPluginLibraries(const std::vector<std::string>& pluginLibraries);
+
+    /**
      * @brief Parse Xyce's .prn output file and convert to CSV
      * @param prn_file Path to the .prn file (default: auto-detected based on netlist name)
      * @param csv_file Path to output CSV file
@@ -169,6 +174,7 @@ public:
     void setOption(const std::string&, const std::string&) {}
     void setOutputFileSuffix(const std::string&) {}
     void setNetlistParameters(const std::vector<std::pair<std::string, std::string>>&) {}
+    void setPluginLibraries(const std::vector<std::string>&) {}
     bool exportToCSV(const std::string&, const std::string&) { return false; }
     std::string getPrnFilePath() const { return ""; }
 

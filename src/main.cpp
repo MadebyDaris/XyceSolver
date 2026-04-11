@@ -24,6 +24,7 @@ enum class CliOption {
     SimLength,
     Analysis,
     Param,
+    Plugin,
     InspectComponents,
     Unknown
 };
@@ -39,6 +40,7 @@ CliOption parseOption(const std::string& arg) {
         {"--sim-length", CliOption::SimLength},
         {"--analysis", CliOption::Analysis},
         {"--param", CliOption::Param},
+        {"--plugin", CliOption::Plugin},
         {"--inspect-components", CliOption::InspectComponents}
     };
 
@@ -59,6 +61,7 @@ bool needsValue(CliOption option) {
         case CliOption::SimLength:
         case CliOption::Analysis:
         case CliOption::Param:
+        case CliOption::Plugin:
         case CliOption::InspectComponents:
             return true;
         case CliOption::Help:
@@ -128,7 +131,7 @@ void print_usage() {
     std::cout << "  XyceSolver <netlist.cir>          # legacy file-based mode\n";
     std::cout << "  XyceSolver --inspect-components <netlist.cir>  # parse netlist components and subcircuits\n";
     std::cout << "  XyceSolver --batch <config.json>  # run batch config\n";
-    std::cout << "  XyceSolver --netlist <file> [--outdir dir] [--prefix name] [--sim-length tag] [--analysis auto|transient|ac|dc] [--param K=V ...]\n";
+    std::cout << "  XyceSolver --netlist <file> [--outdir dir] [--prefix name] [--sim-length tag] [--analysis auto|transient|ac|dc] [--param K=V ...] [--plugin path ...]\n";
 }
 
 bool parseKeyValue(const std::string& input, std::string& key, std::string& value) {
@@ -149,6 +152,7 @@ bool run_cli_mode(int argc, char* argv[]) {
     std::string simulationLengthTag;
     XyceSolver::AnalysisType analysisType = XyceSolver::AnalysisType::Auto;
     std::map<std::string, std::string> parameters;
+    std::vector<std::string> pluginLibraries;
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -202,6 +206,9 @@ bool run_cli_mode(int argc, char* argv[]) {
                 parameters[key] = value;
                 break;
             }
+            case CliOption::Plugin:
+                pluginLibraries.push_back(argv[++i]);
+                break;
             case CliOption::InspectComponents:
                 ++i;
                 break;
@@ -235,6 +242,7 @@ bool run_cli_mode(int argc, char* argv[]) {
             outputPrefix,
             simulationLengthTag,
             parameters,
+            pluginLibraries,
             analysisType
         );
         if (!run.success) {
@@ -357,7 +365,7 @@ void run_file_based_example(const std::string& netlist_file) {
             
             // Export to CSV for Julia plotting
             std::string csv_file = "circuit_results.csv";
-            if (sim.exportToCSV(output_file, csv_file)) {
+            if (sim.exportToCSV(sim.getPrnFilePath(), csv_file)) {
                 std::cout << "✓ Results exported to: " << csv_file << "\n";
                 std::cout << "✓ PRN file path: " << sim.getPrnFilePath() << "\n";
             }
@@ -384,20 +392,12 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[]) {
 #ifdef XYCE_AVAILABLE
     std::cout << "Xyce Library: AVAILABLE ✓\n\n";
 
-    if (argc > 1 && run_cli_mode(argc, argv)) {
-        return 0;
-    }
-    if (argc > 1 && std::string(argv[1]).rfind("--", 0) == 0) {
-        return 1;
+    if (argc > 1) {
+        return run_cli_mode(argc, argv) ? 0 : 1;
     }
     
     // Example 1: Simple amplifier from netlist string
     run_simple_amplifier_example();
-    
-    // Example 2: Load from file (if provided as argument)
-    if (argc > 1) {
-        run_file_based_example(argv[1]);
-    }
     
     std::cout << "\n===========================================\n";
     std::cout << "  Examples completed!\n";

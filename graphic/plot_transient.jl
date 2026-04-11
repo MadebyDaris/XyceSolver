@@ -194,5 +194,127 @@ function plot_multiple_nodes(csv_file::AbstractString,
     return p
 end
 
+function plot_iv_characteristic(csv_file::AbstractString;
+                                voltage_col::AbstractString="",
+                                voltage_minus_col::AbstractString="",
+                                current_col::AbstractString="",
+                                output_file::AbstractString="",
+                                title::AbstractString="I-V Characteristic",
+                                cycle_overlay::Bool=true,
+                                invert_current::Bool=true,
+                                last_cycle_only::Bool=false,
+                                cycle_selection::Symbol=:all)
+    data = read_simulation_data(csv_file)
+
+    resolved_voltage_col = voltage_col
+    resolved_voltage_minus_col = voltage_minus_col
+    resolved_current_col = current_col
+
+    if isempty(resolved_voltage_col)
+        # Prefer the memristor voltage drop V(in)-V(out) if available.
+        in_col = _find_column_name(data, ["V(IN)", "V(INPUT)", "VIN", "V(N001)"])
+        out_col = _find_column_name(data, ["V(OUT)", "V(OUTPUT)"])
+        if !isempty(in_col) && !isempty(out_col)
+            resolved_voltage_col = in_col
+            resolved_voltage_minus_col = out_col
+        else
+            resolved_voltage_col = _find_column_name(data, ["V(IN,OUT)", "V(IN-OU   T)", "V(IN)", "V(INPUT)", "V(OUT)", "V(OUTPUT)"])
+        end
+    else
+        resolved_voltage_col = _find_column_name(data, [resolved_voltage_col])
+        if !isempty(resolved_voltage_minus_col)
+            resolved_voltage_minus_col = _find_column_name(data, [resolved_voltage_minus_col])
+        end
+    end
+
+    if isempty(resolved_current_col)
+        resolved_current_col = _find_column_name(data, ["I(VSRC)", "I(VIN)", "I(V1)"])
+    else
+        resolved_current_col = _find_column_name(data, [resolved_current_col])
+    end
+
+    if isempty(resolved_voltage_col)
+        error("Voltage column not found. Available: $(names(data))")
+    end
+    if isempty(resolved_current_col)
+        error("Current column not found. Available: $(names(data))")
+    end
+
+    v = Float64.(data[:, Symbol(resolved_voltage_col)])
+    if !isempty(resolved_voltage_minus_col)
+        v .-= Float64.(data[:, Symbol(resolved_voltage_minus_col)])
+    end
+
+    i = Float64.(data[:, Symbol(resolved_current_col)])
+    if invert_current
+        i = .-i
+    end
+
+    selected_cycle = cycle_selection
+    if last_cycle_only
+        selected_cycle = :last
+    end
+
+    if selected_cycle != :all
+        # Extract one full cycle using upward zero crossings on voltage.
+        crossing_starts = Int[]
+        for k in 1:(length(v) - 1)
+            if v[k] <= 0.0 && v[k + 1] > 0.0
+                push!(crossing_starts, k + 1)
+            end
+        end
+
+        if length(crossing_starts) >= 2
+            if selected_cycle == :first
+                i0 = crossing_starts[1]
+                i1 = crossing_starts[2] - 1
+                v = v[i0:i1]
+                i = i[i0:i1]
+            elseif selected_cycle == :last
+                i0 = crossing_starts[end - 1]
+                i1 = crossing_starts[end] - 1
+                v = v[i0:i1]
+                i = i[i0:i1]
+            end
+        end
+    end
+    
+    # Color by time to show loop direction
+    n = length(v)
+    
+    if cycle_overlay
+        # Split into cycles for overlay coloring
+        p = plot(v, i,
+                 line_z=1:n,
+                 color=:plasma,
+                 colorbar=false,
+                 xlabel="Voltage (V)",
+                 ylabel="Current (A)",
+                 title=title,
+                 linewidth=1.5,
+                 label="",
+                 grid=true)
+        # Mark origin — hysteresis loop must pass through (0,0)
+        scatter!(p, [0.0], [0.0], color=:red, markersize=5, label="origin")
+    else
+        p = plot(v, i,
+                 xlabel="Voltage (V)",
+                 ylabel="Current (A)",
+                 title=title,
+                 linewidth=1.5,
+                 label="I-V",
+                 grid=true)
+    end
+    
+    if !isempty(output_file)
+        savefig(p, output_file)
+        println("I-V plot saved to: $output_file")
+    else
+        display(p)
+    end
+    
+    return p
+end
+
 # Export functions
-export plot_transient_voltages, plot_transient_comparison, plot_multiple_nodes
+export plot_transient_voltages, plot_iv_characteristic, plot_transient_comparison, plot_multiple_nodes

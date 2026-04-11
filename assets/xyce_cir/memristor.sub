@@ -1,6 +1,4 @@
 * HP Memristor SPICE Model
-* For Transient Analysis only
-* created by Zdenek and Dalibor Biolek
 **************************
 * Ron, Roff - Resistance in ON / OFF States
 * Rinit - Resistance at T=0

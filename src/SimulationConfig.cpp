@@ -347,6 +347,32 @@ bool parseParametersObject(
     return true;
 }
 
+bool parseStringArray(
+    const JsonValue& value,
+    const std::string& fieldName,
+    std::vector<std::string>& out,
+    std::string& errorMessage
+) {
+    if (value.type != JsonValue::Type::Array) {
+        errorMessage = "'" + fieldName + "' must be an array";
+        return false;
+    }
+
+    out.clear();
+    for (const auto& entry : value.arrayValue) {
+        if (entry.type != JsonValue::Type::String) {
+            errorMessage = "'" + fieldName + "' supports only string entries";
+            return false;
+        }
+        const std::string path = trim(entry.stringValue);
+        if (!path.empty()) {
+            out.push_back(path);
+        }
+    }
+
+    return true;
+}
+
 } // namespace
 
 std::string toString(AnalysisType analysisType) {
@@ -406,6 +432,15 @@ bool loadBatchConfigFromJson(
 
     batchConfig.outputDirectory = getStringOrDefault(root, "output_dir", "batch_results");
 
+    JsonValue globalPluginsField;
+    if (getObjectField(root, "plugin_paths", globalPluginsField)) {
+        if (!parseStringArray(globalPluginsField, "plugin_paths", batchConfig.pluginLibraries, errorMessage)) {
+            return false;
+        }
+    } else {
+        batchConfig.pluginLibraries.clear();
+    }
+
     JsonValue jobsField;
     if (!getObjectField(root, "jobs", jobsField) || jobsField.type != JsonValue::Type::Array) {
         errorMessage = "Batch config must include array field 'jobs'";
@@ -425,6 +460,7 @@ bool loadBatchConfigFromJson(
         job.netlistPath = getStringOrDefault(jobValue, "netlist", "");
         job.outputPrefix = getStringOrDefault(jobValue, "output_prefix", job.name);
         job.analysisType = parseAnalysisType(getStringOrDefault(jobValue, "analysis", "auto"));
+        job.pluginLibraries = batchConfig.pluginLibraries;
 
         if (job.netlistPath.empty()) {
             errorMessage = "Job '" + job.name + "' must define 'netlist'";
@@ -434,6 +470,14 @@ bool loadBatchConfigFromJson(
         JsonValue paramsField;
         if (getObjectField(jobValue, "parameters", paramsField)) {
             if (!parseParametersObject(paramsField, job.parameters, errorMessage)) {
+                errorMessage = "Job '" + job.name + "': " + errorMessage;
+                return false;
+            }
+        }
+
+        JsonValue pluginsField;
+        if (getObjectField(jobValue, "plugin_paths", pluginsField)) {
+            if (!parseStringArray(pluginsField, "plugin_paths", job.pluginLibraries, errorMessage)) {
                 errorMessage = "Job '" + job.name + "': " + errorMessage;
                 return false;
             }

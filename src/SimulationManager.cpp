@@ -8,9 +8,11 @@
 #include <chrono>
 #include <fstream>
 #include <iostream>
+#include <limits.h>
 #include <sstream>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <unistd.h>
 
 namespace XyceSolver {
 
@@ -104,6 +106,18 @@ bool fileExists(const std::string& path) {
 
 bool isAbsolutePath(const std::string& path) {
     return !path.empty() && path[0] == '/';
+}
+
+std::string makeAbsolutePath(const std::string& path) {
+    if (path.empty() || isAbsolutePath(path)) {
+        return path;
+    }
+
+    char cwd[PATH_MAX];
+    if (getcwd(cwd, sizeof(cwd)) == nullptr) {
+        return path;
+    }
+    return Utils::joinPath(std::string(cwd), path);
 }
 
 bool rewriteNetlistForRuntime(
@@ -253,13 +267,16 @@ SimulationRunResult SimulationManager::runSingle(
     const std::string& outputPrefix,
     const std::string& simulationLengthTag,
     const std::map<std::string, std::string>& parameters,
+    const std::vector<std::string>& pluginLibraries,
     AnalysisType analysisType
 ) const {
     SimulationRunResult run;
     run.analysisType = analysisType;
 
+    const std::string resolvedOutputDirectory = makeAbsolutePath(outputDirectory);
+
     std::string errorMessage;
-    if (!ensureDirectoryExists(outputDirectory, errorMessage)) {
+    if (!ensureDirectoryExists(resolvedOutputDirectory, errorMessage)) {
         run.errorMessage = errorMessage;
         return run;
     }
@@ -267,12 +284,24 @@ SimulationRunResult SimulationManager::runSingle(
     const std::string effectivePrefix = composeOutputPrefix(outputPrefix, simulationLengthTag);
     run.runId = buildRunId(effectivePrefix);
     run.netlistPath = netlistPath;
-    run.outputPrnFile = Utils::joinPath(outputDirectory, run.runId + ".prn");
-    run.outputCsvFile = Utils::joinPath(outputDirectory, run.runId + ".csv");
-    run.metadataFile = Utils::joinPath(outputDirectory, run.runId + ".meta.txt");
+    run.outputPrnFile = Utils::joinPath(resolvedOutputDirectory, run.runId + ".prn");
+    run.outputCsvFile = Utils::joinPath(resolvedOutputDirectory, run.runId + ".csv");
+    run.metadataFile = Utils::joinPath(resolvedOutputDirectory, run.runId + ".meta.txt");
     const std::string sourceNetlistDirectory = Utils::directoryName(netlistPath);
 
     std::string netlistToRun = netlistPath;
+
+    std::vector<std::string> resolvedPluginLibraries;
+    resolvedPluginLibraries.reserve(pluginLibraries.size());
+    for (const auto& pluginLibrary : pluginLibraries) {
+        const std::string resolvedPath = makeAbsolutePath(pluginLibrary);
+        if (!fileExists(resolvedPath)) {
+            run.errorMessage = "Plugin library not found: " + resolvedPath;
+            return run;
+        }
+        resolvedPluginLibraries.push_back(resolvedPath);
+    }
+
     if (!parameters.empty()) {
         CircuitTemplate circuitTemplate;
         if (!circuitTemplate.loadFromFile(netlistPath, errorMessage)) {
@@ -286,7 +315,7 @@ SimulationRunResult SimulationManager::runSingle(
             return run;
         }
 
-        netlistToRun = Utils::joinPath(outputDirectory, run.runId + ".cir");
+        netlistToRun = Utils::joinPath(resolvedOutputDirectory, run.runId + ".cir");
         if (!writeTextFile(netlistToRun, instantiated, errorMessage)) {
             run.errorMessage = errorMessage;
             return run;
@@ -297,7 +326,7 @@ SimulationRunResult SimulationManager::runSingle(
     bool simulationLengthApplied = false;
     bool includeNormalizationApplied = false;
     if (!parameters.empty() || !simulationLengthTag.empty()) {
-        const std::string runtimeNetlistPath = Utils::joinPath(outputDirectory, run.runId + "_runtime.cir");
+        const std::string runtimeNetlistPath = Utils::joinPath(resolvedOutputDirectory, run.runId + "_runtime.cir");
         if (!rewriteNetlistForRuntime(
                 netlistToRun,
                 runtimeNetlistPath,
@@ -330,6 +359,7 @@ SimulationRunResult SimulationManager::runSingle(
         run.errorMessage = simulator.getLastError();
         return run;
     }
+    simulator.setPluginLibraries(resolvedPluginLibraries);
 
     auto result = simulator.run_output(run.outputPrnFile);
     if (!result.success) {
@@ -359,6 +389,10 @@ SimulationRunResult SimulationManager::runSingle(
         appendMetadata(meta, "used_netlist", run.netlistPath);
         appendMetadata(meta, "prn_output", run.outputPrnFile);
         appendMetadata(meta, "csv_output", run.outputCsvFile);
+        appendMetadata(meta, "plugin_count", std::to_string(resolvedPluginLibraries.size()));
+        for (std::size_t i = 0; i < resolvedPluginLibraries.size(); ++i) {
+            appendMetadata(meta, "plugin." + std::to_string(i), resolvedPluginLibraries[i]);
+        }
         writeComponentMetadata(meta, run.components);
         for (const auto& kv : parameters) {
             appendMetadata(meta, "param." + kv.first, kv.second);
@@ -389,6 +423,7 @@ bool SimulationManager::runBatchFromFile(
                 expanded.outputPrefix,
                 "",
                 expanded.parameters,
+                expanded.pluginLibraries,
                 expanded.analysisType
             );
             summary.runs.push_back(run);

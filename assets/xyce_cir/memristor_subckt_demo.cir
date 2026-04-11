@@ -1,13 +1,16 @@
-* Memristor subcircuit demo
-
+* Memristor subcircuit demo - canonical I-V hysteresis setup
 .include ./memristor.sub
 
-* Lower frequency and stronger drift make state evolution visible.
-Vsrc in 0 SIN(0 2 0.25)
-Rload out 0 30k
-Xmem in out memristor Ron=1k Roff=100k Rinit=50k D=10N uv=100F p=2
+.OPTIONS TIMEINT METHOD=GEAR MAXORD=3   
+.OPTIONS NONLIN ABSTOL=1e-8 RELTOL=1e-5
 
-* Run long enough to capture several cycles and state-dependent behavior.
-.tran 1m 8s
-.print tran V(in) V(out) I(Vsrc)
+* FDRIVE=1 gives visible hysteresis; increase to ~1k for near-linear behavior.
+.param FDRIVE=1
+Vsrc in 0 SIN(0 5 {FDRIVE})
+* Canonical connection: memristor directly across source.
+Xmem in 0 memristor Ron=100 Roff=1600 Rinit=800 D=10N uv=1p p=1
+
+* Two cycles at moderate drift for visible pinched loop.
+.tran 1u 5s
+.print tran V(in) I(Vsrc)
 .end
