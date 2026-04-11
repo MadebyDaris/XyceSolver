@@ -16,12 +16,12 @@
 ***********************************************
 * DIFFERENTIAL EQUATION MODELING *
 ***********************************************
-Gx 0 x value={ I(Emem)*uv*Ron/D^2*f(V(x),p)}
+Gx 0 x value={ I(Emem)*uv*Ron/D^2*f(xclamp(V(x)),p)}
 Cx x 0 1 IC={(Roff-Rinit)/(Roff-Ron)}
 Raux x 0 1T
 * RESISTIVE PORT OF THE MEMRISTOR *
 *******************************
-Emem plus aux value={-I(Emem)*V(x)*(Roff-Ron)}
+Emem plus aux value={-I(Emem)*xclamp(V(x))*(Roff-Ron)}
 Roff aux minus {Roff}
 ***********************************************
 *Flux computation*
@@ -35,8 +35,10 @@ Echarge charge 0 value={SDT(I(Emem))}
 * WINDOW FUNCTIONS
 * FOR NONLINEAR DRIFT MODELING *
 ***********************************************
+* Clamp state variable x into [0,1] to avoid divergence.
+.func xclamp(x)={x*stp(x)*stp(1-x)+stp(x-1)}
 *window function, according to Joglekar
-.func f(x,p)={1-(2*x-1)^(2*p)}
+.func f(x,p)={1-(2*xclamp(x)-1)^(2*p)}
 *proposed window function
 ;.func f(x,i,p)={1-(x-stp(-i))^(2*p)}
 .ENDS memristor

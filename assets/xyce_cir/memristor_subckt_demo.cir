@@ -1,11 +1,13 @@
 * Memristor subcircuit demo
 
-.include ../../memristor.sub
+.include ./memristor.sub
 
-Vsrc in 0 SIN(0 1 20k)
-Rload out 0 10k
-Xmem in out memristor Ron=1k Roff=100k Rinit=1k D=10N uv=10F p=1
+* Lower frequency and stronger drift make state evolution visible.
+Vsrc in 0 SIN(0 2 0.25)
+Rload out 0 30k
+Xmem in out memristor Ron=1k Roff=100k Rinit=50k D=10N uv=100F p=2
 
-.tran 1u 200m
-.print tran V(in) V(out)
+* Run long enough to capture several cycles and state-dependent behavior.
+.tran 1m 8s
+.print tran V(in) V(out) I(Vsrc)
 .end

@@ -1,7 +1,7 @@
 """
     data_reader.jl
 
-Utility functions for reading simulation CSV data exported from C++/Xyce.
+Utility functions for reading simulation data exported from C++/Xyce.
 """
 
 using DataFrames
@@ -45,7 +45,7 @@ function _to_float_or_missing(x)
 end
 
 """
-    read_simulation_data(csv_file::AbstractString) -> DataFrame
+    _read_csv_data(csv_file::AbstractString) -> DataFrame
 
 Read simulation data from a CSV file exported by XyceSimulator.
 
@@ -61,7 +61,7 @@ data = read_simulation_data("amplifier_results.csv")
 println(first(data, 10))
 ```
 """
-function read_simulation_data(csv_file::AbstractString)::DataFrame
+function _read_csv_data(csv_file::AbstractString)::DataFrame
     if !isfile(csv_file)
         error("CSV file not found: $csv_file")
     end
@@ -103,6 +103,117 @@ function read_simulation_data(csv_file::AbstractString)::DataFrame
 end
 
 """
+    _read_prn_data(prn_file::AbstractString) -> DataFrame
+
+Read simulation data from a whitespace-delimited Xyce PRN file.
+"""
+function _read_prn_data(prn_file::AbstractString)::DataFrame
+    if !isfile(prn_file)
+        error("PRN file not found: $prn_file")
+    end
+
+    lines = readlines(prn_file)
+    if isempty(lines)
+        error("PRN file is empty: $prn_file")
+    end
+
+    header_tokens = String[]
+    header_index = 0
+    for (i, line) in enumerate(lines)
+        s = strip(line)
+        if isempty(s)
+            continue
+        end
+        tokens = split(s)
+        if length(tokens) >= 2
+            header_tokens = String.(tokens)
+            header_index = i
+            break
+        end
+    end
+
+    if isempty(header_tokens)
+        error("Could not find PRN header in: $prn_file")
+    end
+
+    col_count = length(header_tokens)
+    columns = [Float64[] for _ in 1:col_count]
+    dropped = 0
+
+    for line in lines[(header_index + 1):end]
+        s = strip(line)
+        if isempty(s)
+            continue
+        end
+
+        tokens = split(s)
+        if length(tokens) != col_count
+            dropped += 1
+            continue
+        end
+
+        parsed = Vector{Float64}(undef, col_count)
+        valid = true
+        for i in 1:col_count
+            v = tryparse(Float64, tokens[i])
+            if isnothing(v)
+                valid = false
+                break
+            end
+            parsed[i] = v
+        end
+
+        if !valid
+            dropped += 1
+            continue
+        end
+
+        for i in 1:col_count
+            push!(columns[i], parsed[i])
+        end
+    end
+
+    if isempty(columns[1])
+        error("No numeric data rows found in PRN: $prn_file")
+    end
+
+    if dropped > 0
+        println("Note: ignored $dropped non-numeric row(s) in $prn_file")
+    end
+
+    df = DataFrame()
+    for i in 1:col_count
+        df[!, Symbol(header_tokens[i])] = columns[i]
+    end
+    return df
+end
+
+"""
+    read_simulation_data(data_file::AbstractString) -> DataFrame
+
+Read simulation data from either CSV or PRN output.
+"""
+function read_simulation_data(data_file::AbstractString)::DataFrame
+    if !isfile(data_file)
+        error("Data file not found: $data_file")
+    end
+
+    ext = lowercase(splitext(data_file)[2])
+    if ext == ".prn"
+        return _read_prn_data(data_file)
+    elseif ext == ".csv"
+        return _read_csv_data(data_file)
+    end
+
+    # Fallback: try CSV first, then PRN for extension-less or nonstandard names.
+    try
+        return _read_csv_data(data_file)
+    catch
+        return _read_prn_data(data_file)
+    end
+end
+
+"""
     get_signal_names(data::DataFrame) -> Vector{String}
 
 Extract signal names from the simulation data DataFrame.
@@ -131,6 +242,12 @@ Extract time vector from transient analysis data.
 function get_time_vector(data::DataFrame)::Vector{Float64}
     time_col = _find_column_name(data, ["TIME", "T"])
     if isempty(time_col)
+        if ncol(data) >= 2
+            first_col = uppercase(string(names(data)[1]))
+            if first_col == "INDEX"
+                return Float64.(data[:, 2])
+            end
+        end
         return Float64.(data[:, 1])
     end
     return Float64.(data[:, Symbol(time_col)])

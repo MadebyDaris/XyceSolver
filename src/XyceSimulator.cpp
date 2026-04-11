@@ -4,6 +4,7 @@
  * Xyce's C++ API wrapper to provide a modern C++ interface
  */
 #include "XyceSimulator.h"
+#include "TextPathUtils.h"
 
 #ifdef XYCE_AVAILABLE
 
@@ -11,11 +12,137 @@
 #include <fstream>
 #include <sstream>
 #include <cstring>
+#include <limits.h>
+#include <stdlib.h>
+#include <unistd.h>
 #include <vector>
 
 #include <N_CIR_Xyce.h>
 
 namespace XyceSolver {
+
+namespace {
+
+std::vector<std::string> buildXyceArgs(const std::string& netlistFile, const std::string& outputFile) {
+    std::vector<std::string> args;
+    args.push_back("Xyce");
+    if (!outputFile.empty()) {
+        args.push_back("-o");
+        args.push_back(outputFile);
+    }
+    args.push_back(netlistFile);
+    return args;
+}
+
+Xyce::Circuit::Simulator::RunStatus initializeWithArgs(
+    Xyce::Circuit::Simulator& xyce,
+    const std::vector<std::string>& args
+) {
+    std::vector<char*> argv;
+    argv.reserve(args.size());
+
+    for (const auto& arg : args) {
+        argv.push_back(const_cast<char*>(arg.c_str()));
+    }
+
+    return xyce.initialize(static_cast<int>(argv.size()), argv.data());
+}
+
+bool isSuccessStatus(Xyce::Circuit::Simulator::RunStatus status) {
+    return status == Xyce::Circuit::Simulator::SUCCESS || status == Xyce::Circuit::Simulator::DONE;
+}
+
+bool fileExists(const std::string& path) {
+    std::ifstream f(path);
+    return f.good();
+}
+
+std::string canonicalizeIfExists(const std::string& path) {
+    if (!fileExists(path)) {
+        return "";
+    }
+
+    char resolved[PATH_MAX];
+    if (realpath(path.c_str(), resolved) != nullptr) {
+        return std::string(resolved);
+    }
+    return path;
+}
+
+std::string executableDirectory() {
+    char exePath[PATH_MAX];
+    ssize_t len = readlink("/proc/self/exe", exePath, sizeof(exePath) - 1);
+    if (len <= 0) {
+        return "";
+    }
+    exePath[len] = '\0';
+    return Utils::directoryName(std::string(exePath));
+}
+
+std::string makeAbsolutePath(const std::string& path) {
+    if (path.empty() || path[0] == '/') {
+        const std::string canonical = canonicalizeIfExists(path);
+        return canonical.empty() ? path : canonical;
+    }
+
+    char cwd[PATH_MAX];
+    if (getcwd(cwd, sizeof(cwd)) != nullptr) {
+        const std::string fromCwd = Utils::joinPath(std::string(cwd), path);
+        const std::string canonical = canonicalizeIfExists(fromCwd);
+        if (!canonical.empty()) {
+            return canonical;
+        }
+    }
+
+    const std::string exeDir = executableDirectory();
+    if (!exeDir.empty()) {
+        const std::string fromExeDir = Utils::joinPath(exeDir, path);
+        const std::string canonical = canonicalizeIfExists(fromExeDir);
+        if (!canonical.empty()) {
+            return canonical;
+        }
+    }
+
+    if (getcwd(cwd, sizeof(cwd)) == nullptr) {
+        return path;
+    }
+    return Utils::joinPath(std::string(cwd), path);
+}
+
+std::string detectGeneratedPrn(const std::string& netlistFile, const std::string& outputSuffix) {
+    if (netlistFile.empty()) {
+        return "";
+    }
+
+    const std::string netlistDir = Utils::directoryName(netlistFile);
+    std::string base = netlistFile;
+    const std::size_t lastSlash = base.find_last_of('/');
+    if (lastSlash != std::string::npos && lastSlash + 1 < base.size()) {
+        base = base.substr(lastSlash + 1);
+    }
+
+    const std::size_t lastDot = base.find_last_of('.');
+    if (lastDot != std::string::npos) {
+        base = base.substr(0, lastDot);
+    }
+
+    std::vector<std::string> candidates;
+    if (!outputSuffix.empty()) {
+        candidates.push_back(Utils::joinPath(netlistDir, base + outputSuffix + ".prn"));
+    }
+    candidates.push_back(Utils::joinPath(netlistDir, base + ".prn"));
+    candidates.push_back(Utils::joinPath(netlistDir, "xyce_output.prn"));
+
+    for (const auto& candidate : candidates) {
+        if (fileExists(candidate)) {
+            return candidate;
+        }
+    }
+
+    return candidates.empty() ? "" : candidates.front();
+}
+
+} // namespace
 
 class XyceSimulator::Impl {
 public:
@@ -32,7 +159,7 @@ public:
     Impl(bool verbose_mode)
         : netlist_loaded(false), verbose(verbose_mode) {
         if (verbose) {
-            std::cout << "[Xyce] Setting up Xyce integration wrapper" << std::endl;
+            std::cout << "[Xyce] Setting up Xyce Bindings" << std::endl;
         }
     }
     
@@ -44,21 +171,19 @@ public:
 };
 
 
-
+// Basic stub implementation to allow compilation without Xyce.
+// Destroy, copy, move and pimpl management are defined in the header for simplicity.
 XyceSimulator::XyceSimulator(bool verbose)
     : pimpl_(std::make_unique<Impl>(verbose)) {}
-
-
 XyceSimulator::~XyceSimulator() = default;
-
 XyceSimulator::XyceSimulator(XyceSimulator&&) noexcept = default;
 XyceSimulator& XyceSimulator::operator=(XyceSimulator&&) noexcept = default;
 
 bool XyceSimulator::loadNetlistFromFile(const std::string& filepath) {
     try {
-        pimpl_->netlist_file = filepath;
+        pimpl_->netlist_file = makeAbsolutePath(filepath);
         pimpl_->netlist_loaded = true;
-        pimpl_->engine = "Xyce";
+        pimpl_->engine = "XyceSolver";
 
         if (pimpl_->verbose) {
             std::cout << "[" << pimpl_->engine << "] Loading netlist from: " << filepath << std::endl;
@@ -131,21 +256,26 @@ std::string XyceSimulator::getPrnFilePath() const {
         return pimpl_->prn_file_path;
     }
     
-    // Auto-detect based on netlist file name
+    // Auto-detect based on netlist file name and netlist directory.
     if (!pimpl_->netlist_file.empty()) {
-        // Extract base name without extension
+        std::string netlist_dir = Utils::directoryName(pimpl_->netlist_file);
         std::string base_name = pimpl_->netlist_file;
-        size_t last_slash = base_name.find_last_of('/');
-        if (last_slash != std::string::npos) {
+
+        const std::size_t last_slash = base_name.find_last_of('/');
+        if (last_slash != std::string::npos && last_slash + 1 < base_name.size()) {
             base_name = base_name.substr(last_slash + 1);
         }
-        size_t last_dot = base_name.find_last_of('.');
+
+        const std::size_t last_dot = base_name.find_last_of('.');
         if (last_dot != std::string::npos) {
             base_name = base_name.substr(0, last_dot);
         }
+
+        if (!pimpl_->output_suffix.empty()) {
+            base_name += pimpl_->output_suffix;
+        }
         
-        // Xyce outputs to current directory with .prn extension
-        return base_name + ".prn";
+        return Utils::joinPath(netlist_dir, base_name + ".prn");
     }
     
     return "";
@@ -249,10 +379,6 @@ SimulationResult XyceSimulator::run() {
             std::cout << "[" << pimpl_->engine << "] Starting simulation..." << std::endl;
         }
         
-        std::vector<const char*> args;
-        args.push_back("Xyce");
-        args.push_back(pimpl_->netlist_file.c_str());
-        
         Xyce::Circuit::Simulator xyce;
         if (!pimpl_->output_suffix.empty()) {
             xyce.setOutputFileSuffix(pimpl_->output_suffix);
@@ -260,12 +386,21 @@ SimulationResult XyceSimulator::run() {
         if (!pimpl_->netlist_params.empty()) {
             xyce.setNetlistParameters(pimpl_->netlist_params);
         }
-        Xyce::Circuit::Simulator::RunStatus status = xyce.run((int)args.size(), const_cast<char**>(args.data()));
+        xyce.setWorkingDirectory(Utils::directoryName(pimpl_->netlist_file));
 
-        // Track the output file path
-        pimpl_->prn_file_path = getPrnFilePath();
+        const std::vector<std::string> args = buildXyceArgs(pimpl_->netlist_file, "");
+        Xyce::Circuit::Simulator::RunStatus initStatus = initializeWithArgs(xyce, args);
+        if (!isSuccessStatus(initStatus)) {
+            result.error_message = "Xyce initialize failed for netlist: " + pimpl_->netlist_file;
+            return result;
+        }
 
-        result.success = (status == Xyce::Circuit::Simulator::DONE || status == Xyce::Circuit::Simulator::SUCCESS);
+        Xyce::Circuit::Simulator::RunStatus status = xyce.runSimulation();
+
+        // Track the output file path with fallback detection.
+        pimpl_->prn_file_path = detectGeneratedPrn(pimpl_->netlist_file, pimpl_->output_suffix);
+
+        result.success = isSuccessStatus(status);
         
         if (!result.success) {
             result.error_message = "Xyce simulation returned error status";
@@ -299,19 +434,12 @@ SimulationResult XyceSimulator::run_output(std::string output_file) {
     }
     
     try {
+        const std::string resolvedOutputFile = makeAbsolutePath(output_file);
+
         if (pimpl_->verbose) {
-            std::cout << "[" << pimpl_->engine << "] Starting simulation with output to: " << output_file << std::endl;
+            std::cout << "[" << pimpl_->engine << "] Starting simulation with output to: " << resolvedOutputFile << std::endl;
         }
         
-        std::vector<const char*> args;
-        args.push_back("Xyce");
-        args.push_back(pimpl_->netlist_file.c_str());
-
-        // Add output file argument if specified
-        std::string output_arg = "-o";
-        args.push_back(output_arg.c_str());
-        args.push_back(output_file.c_str());
-
         Xyce::Circuit::Simulator xyce;
         if (!pimpl_->output_suffix.empty()) {
             xyce.setOutputFileSuffix(pimpl_->output_suffix);
@@ -319,16 +447,25 @@ SimulationResult XyceSimulator::run_output(std::string output_file) {
         if (!pimpl_->netlist_params.empty()) {
             xyce.setNetlistParameters(pimpl_->netlist_params);
         }
-        Xyce::Circuit::Simulator::RunStatus status = xyce.run((int)args.size(), const_cast<char**>(args.data()));
+        xyce.setWorkingDirectory(Utils::directoryName(pimpl_->netlist_file));
+
+        const std::vector<std::string> args = buildXyceArgs(pimpl_->netlist_file, resolvedOutputFile);
+        Xyce::Circuit::Simulator::RunStatus initStatus = initializeWithArgs(xyce, args);
+        if (!isSuccessStatus(initStatus)) {
+            result.error_message = "Xyce initialize failed for netlist: " + pimpl_->netlist_file;
+            return result;
+        }
+
+        Xyce::Circuit::Simulator::RunStatus status = xyce.runSimulation();
 
         // Track the output file path
-        if (output_file != "xyce_output.prn") {
-            pimpl_->prn_file_path = output_file;
+        if (!resolvedOutputFile.empty()) {
+            pimpl_->prn_file_path = resolvedOutputFile;
         } else {
             pimpl_->prn_file_path = getPrnFilePath();
         }
 
-        result.success = (status == Xyce::Circuit::Simulator::DONE || status == Xyce::Circuit::Simulator::SUCCESS);
+        result.success = isSuccessStatus(status);
         
         if (!result.success) {
             result.error_message = "Xyce simulation returned error status";

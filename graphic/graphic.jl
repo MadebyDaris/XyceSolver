@@ -9,8 +9,9 @@ include("plot_transient.jl")
 gr()
 
 function usage()
-    println("Usage: julia graphic.jl [--outdir=DIR] <csv_file1> [csv_file2 ...]")
-    println("Example: julia graphic.jl --outdir=plots ../build/circuit_results.csv")
+    println("Usage: julia graphic.jl [--outdir=DIR] <data_file1> [data_file2 ...]")
+    println("Supported input formats: .csv, .prn")
+    println("Example: julia graphic.jl --outdir=plots ../build/circuit_output.prn")
 end
 
 function sanitize_name(name::AbstractString)
@@ -72,33 +73,33 @@ function plot_ac_set(csv_file::AbstractString, data, out_dir::AbstractString, ba
     )
 end
 
-function process_csv(csv_file::AbstractString, out_dir::AbstractString)
-    if !isfile(csv_file)
-        error("CSV file not found: $csv_file")
+function process_data_file(data_file::AbstractString, out_dir::AbstractString)
+    if !isfile(data_file)
+        error("Data file not found: $data_file")
     end
 
-    println("\nProcessing: $csv_file")
-    data = read_simulation_data(csv_file)
+    println("\nProcessing: $data_file")
+    data = read_simulation_data(data_file)
     print_data_summary(data)
 
-    file_base = sanitize_name(splitext(basename(csv_file))[1])
+    file_base = sanitize_name(splitext(basename(data_file))[1])
     analysis = detect_analysis_type(data)
 
     if analysis == :transient
-        plot_transient_set(csv_file, data, out_dir, file_base)
+        plot_transient_set(data_file, data, out_dir, file_base)
     elseif analysis == :ac
-        plot_ac_set(csv_file, data, out_dir, file_base)
+        plot_ac_set(data_file, data, out_dir, file_base)
     else
         println("  Analysis: unknown (trying both transient and AC plots)")
         try
-            plot_transient_set(csv_file, data, out_dir, file_base)
+            plot_transient_set(data_file, data, out_dir, file_base)
         catch e
-            @warn "Transient plotting failed for $csv_file: $e"
+            @warn "Transient plotting failed for $data_file: $e"
         end
         try
-            plot_ac_set(csv_file, data, out_dir, file_base)
+            plot_ac_set(data_file, data, out_dir, file_base)
         catch e
-            @warn "AC plotting failed for $csv_file: $e"
+            @warn "AC plotting failed for $data_file: $e"
         end
     end
 end
@@ -110,17 +111,17 @@ function main()
     end
 
     out_dir = "plots"
-    csv_files = String[]
+    data_files = String[]
 
     for arg in ARGS
         if startswith(arg, "--outdir=")
             out_dir = split(arg, "=", limit=2)[2]
         else
-            push!(csv_files, arg)
+            push!(data_files, arg)
         end
     end
 
-    if isempty(csv_files)
+    if isempty(data_files)
         usage()
         return
     end
@@ -128,11 +129,11 @@ function main()
     mkpath(out_dir)
     println("Output directory: $out_dir")
 
-    for csv_file in csv_files
+    for data_file in data_files
         try
-            process_csv(csv_file, out_dir)
+            process_data_file(data_file, out_dir)
         catch e
-            @warn "Failed to process $csv_file: $e"
+            @warn "Failed to process $data_file: $e"
         end
     end
 

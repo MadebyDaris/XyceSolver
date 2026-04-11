@@ -11,7 +11,10 @@ Trilinos-trilinos-release-12-12-1/
 Trilios/
 
 # Reading material on Xyce
-reading/ 
+reading/
+
+# Plot outputs
+graphic/plots/
 
 # IDE files
 .vscode/
