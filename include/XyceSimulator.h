@@ -118,6 +118,31 @@ public:
     void setPluginLibraries(const std::vector<std::string>& pluginLibraries);
 
     /**
+     * @brief Register a reusable subcircuit definition block
+     */
+    void registerSubcircuit(const std::string& name, const std::string& definition);
+
+    /**
+     * @brief Add a raw snippet (e.g. .model/.param lines) to prepend for string netlists
+     */
+    void addCustomSnippet(const std::string& snippet);
+
+    /**
+     * @brief Add an include file directive to prepend for string netlists
+     */
+    void addCustomIncludeFile(const std::string& filepath);
+
+    /**
+     * @brief Clear all registered custom includes/snippets/subcircuits
+     */
+    void clearCustomComponents();
+
+    /**
+     * @brief Render current custom prelude content
+     */
+    std::string getCustomPrelude() const;
+
+    /**
      * @brief Parse Xyce's .prn output file and convert to CSV
      * @param prn_file Path to the .prn file (default: auto-detected based on netlist name)
      * @param csv_file Path to output CSV file
@@ -175,6 +200,11 @@ public:
     void setOutputFileSuffix(const std::string&) {}
     void setNetlistParameters(const std::vector<std::pair<std::string, std::string>>&) {}
     void setPluginLibraries(const std::vector<std::string>&) {}
+    void registerSubcircuit(const std::string&, const std::string&) {}
+    void addCustomSnippet(const std::string&) {}
+    void addCustomIncludeFile(const std::string&) {}
+    void clearCustomComponents() {}
+    std::string getCustomPrelude() const { return ""; }
     bool exportToCSV(const std::string&, const std::string&) { return false; }
     std::string getPrnFilePath() const { return ""; }
 

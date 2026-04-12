@@ -6,6 +6,8 @@ set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+option(BUILD_CXXWRAP_MODULE "Build CxxWrap module target for Julia" OFF)
+
 # Build type default to Release
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
@@ -193,21 +195,27 @@ else()
     )
 endif()
 
-# Collect source files
-file(GLOB SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/src/*.cpp"
-    "${CMAKE_SOURCE_DIR}/src/*.cc"
+# Core library sources (reusable for CxxWrap and other integrations)
+set(CORE_SOURCES
+    ${CMAKE_SOURCE_DIR}/src/CircuitTemplate.cpp
+    ${CMAKE_SOURCE_DIR}/src/Component.cpp
+    ${CMAKE_SOURCE_DIR}/src/SimulationData.cpp
+    ${CMAKE_SOURCE_DIR}/src/SimulationConfig.cpp
+    ${CMAKE_SOURCE_DIR}/src/SimulationManager.cpp
+    ${CMAKE_SOURCE_DIR}/src/TextPathUtils.cpp
+    ${CMAKE_SOURCE_DIR}/src/XyceSimulator.cpp
+    ${CMAKE_SOURCE_DIR}/src/JlXyceWrapper.cpp
 )
 
-# Create executable
-add_executable(${PROJECT_NAME} ${SOURCES})
+add_library(xycesolver_core SHARED ${CORE_SOURCES})
+target_include_directories(xycesolver_core PUBLIC ${CMAKE_SOURCE_DIR}/include)
 
 if(XYCE_AVAILABLE)
-    target_link_libraries(${PROJECT_NAME} PRIVATE ${XYCE_LIBRARY})
+    target_link_libraries(xycesolver_core PRIVATE ${XYCE_LIBRARY})
 
     # Shared installs need a runtime search path when consumed from the local prefix.
     if(XYCE_IS_SHARED AND XYCE_ROOT)
-        set_target_properties(${PROJECT_NAME} PROPERTIES
+        set_target_properties(xycesolver_core PROPERTIES
             INSTALL_RPATH "${XYCE_ROOT}/lib"
             BUILD_RPATH "${XYCE_ROOT}/lib"
         )
@@ -216,7 +224,7 @@ endif()
 
 if(TRILINOS_LIBRARY_TARGET)
     if(NOT XYCE_LIBRARY_IS_TARGET)
-        target_link_libraries(${PROJECT_NAME} PRIVATE Trilinos::all_selected_libs)
+        target_link_libraries(xycesolver_core PRIVATE Trilinos::all_selected_libs)
     endif()
 else()
     set(PROJECT_LIBRARIES)
@@ -234,17 +242,58 @@ else()
     endif()
 
     if(PROJECT_LIBRARIES)
-        target_link_libraries(${PROJECT_NAME} PRIVATE ${PROJECT_LIBRARIES})
+        target_link_libraries(xycesolver_core PRIVATE ${PROJECT_LIBRARIES})
     endif()
 endif()
 
-# Compiler warnings
-target_compile_options(${PROJECT_NAME} PRIVATE
-    -Wall -Wextra -Wpedantic
-)
+target_compile_options(xycesolver_core PRIVATE -Wall -Wextra -Wpedantic)
 
-# Install target
+# Create executable frontend
+add_executable(${PROJECT_NAME} ${CMAKE_SOURCE_DIR}/src/main.cpp)
+target_link_libraries(${PROJECT_NAME} PRIVATE xycesolver_core)
+target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra -Wpedantic)
+
+if(XYCE_AVAILABLE AND XYCE_IS_SHARED AND XYCE_ROOT)
+    set_target_properties(${PROJECT_NAME} PROPERTIES
+        INSTALL_RPATH "${XYCE_ROOT}/lib"
+        BUILD_RPATH "${XYCE_ROOT}/lib"
+    )
+endif()
+
+if(BUILD_CXXWRAP_MODULE)
+    find_package(JlCxx CONFIG QUIET)
+    if(TARGET JlCxx::cxxwrap_julia)
+        add_library(xycesolver_julia MODULE ${CMAKE_SOURCE_DIR}/bindings/cpp/jl_xyce_module.cpp)
+        target_include_directories(xycesolver_julia PRIVATE ${CMAKE_SOURCE_DIR}/include)
+        target_link_libraries(xycesolver_julia PRIVATE xycesolver_core JlCxx::cxxwrap_julia)
+        if(TARGET JlCxx::cxxwrap_julia_stl)
+            target_link_libraries(xycesolver_julia PRIVATE JlCxx::cxxwrap_julia_stl)
+        endif()
+
+        set(_xyce_module_rpath "$ORIGIN")
+        if(XYCE_AVAILABLE AND XYCE_IS_SHARED AND XYCE_ROOT)
+            list(APPEND _xyce_module_rpath "${XYCE_ROOT}/lib")
+        endif()
+
+        set_target_properties(xycesolver_julia PROPERTIES
+            PREFIX ""
+            OUTPUT_NAME "xycesolver_julia"
+            INSTALL_RPATH "${_xyce_module_rpath}"
+            BUILD_RPATH "${_xyce_module_rpath}"
+        )
+
+        install(TARGETS xycesolver_julia DESTINATION lib)
+
+        message(STATUS "✓ CxxWrap module: ENABLED (xycesolver_julia)")
+    else()
+        message(WARNING "BUILD_CXXWRAP_MODULE=ON but JlCxx::cxxwrap_julia not found. Module target will be skipped.")
+    endif()
+endif()
+
+# Install targets
 install(TARGETS ${PROJECT_NAME} DESTINATION bin)
+install(TARGETS xycesolver_core DESTINATION lib)
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/include/ DESTINATION include FILES_MATCHING PATTERN "*.h")
 
 # Print configuration summary
 message(STATUS "=======================================")
@@ -256,6 +305,7 @@ message(STATUS "Xyce Library: ${XYCE_LIBRARY}")
 message(STATUS "Xyce Shared: ${XYCE_IS_SHARED}")
 message(STATUS "Trilinos Include: ${TRILINOS_INCLUDE_DIR}")
 message(STATUS "Trilinos Teuchos: ${TRILINOS_TEUCHOS_LIBRARY}")
+message(STATUS "Build CxxWrap Module: ${BUILD_CXXWRAP_MODULE}")
 message(STATUS "=======================================")
 
 if(XYCE_AVAILABLE)

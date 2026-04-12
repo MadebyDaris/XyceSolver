@@ -22,7 +22,6 @@ Rs source 0 500
 * AC analysis
 .AC DEC 10 100 10MEG
 
-.PRINT DC V(drain) V(gate) V(source) I(Rd)
 .PRINT AC VDB(drain) VP(drain)
 
 .END

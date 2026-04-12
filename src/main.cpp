@@ -1,10 +1,10 @@
-/**
-* @file main.cpp
-* @brief Main entry point - Xyce circuit simulation examples
-*
-*
-Author:  IDIRENE Daris
-*/
+    /**
+    * @file main.cpp
+    * @brief Main entry point - Xyce circuit simulation examples
+    *
+    *
+    Author:  IDIRENE Daris
+    */
 
 #include "main.h"
 #include "SimulationManager.h"

@@ -2,9 +2,11 @@
 build/
 build-verify/
 build-verify2/
+build_jyce_integration/
 cmake-build-*/
 trilinos_build/
 xyce_build/
+Xyce/
 
 # Xyce/
 Trilinos-trilinos-release-12-12-1/
@@ -30,6 +32,9 @@ graphic/plots/
 *.dylib
 *.dll
 *.exe
+*.prn
+*.csv
+*.log
 
 # OS files
 .DS_Store

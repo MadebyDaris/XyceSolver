@@ -152,6 +152,13 @@ std::string detectGeneratedPrn(const std::string& netlistFile, const std::string
     return candidates.empty() ? "" : candidates.front();
 }
 
+std::string ensureTrailingNewline(const std::string& value) {
+    if (value.empty() || value.back() == '\n') {
+        return value;
+    }
+    return value + "\n";
+}
+
 } // namespace
 
 class XyceSimulator::Impl {
@@ -166,6 +173,9 @@ public:
     std::string output_suffix;
     std::vector<std::pair<std::string, std::string>> netlist_params;
     std::vector<std::string> plugin_libraries;
+    std::vector<std::string> custom_include_files;
+    std::vector<std::string> custom_snippets;
+    std::vector<std::pair<std::string, std::string>> custom_subcircuits;
 
     Impl(bool verbose_mode)
         : netlist_loaded(false), verbose(verbose_mode) {
@@ -211,8 +221,11 @@ bool XyceSimulator::loadNetlistFromFile(const std::string& filepath) {
 
 bool XyceSimulator::loadNetlistFromString(const std::string& netlist_content) {
     try {
+        const std::string prelude = getCustomPrelude();
+        const std::string merged_netlist = prelude.empty() ? netlist_content : prelude + "\n" + netlist_content;
+
         std::string temp_file = "/tmp/xyce_netlist_" + 
-                               std::to_string(std::hash<std::string>{}(netlist_content)) + 
+                               std::to_string(std::hash<std::string>{}(merged_netlist)) + 
                                ".cir";
         
         std::ofstream ofs(temp_file);
@@ -222,17 +235,17 @@ bool XyceSimulator::loadNetlistFromString(const std::string& netlist_content) {
             return false;
         }
         
-        ofs << netlist_content;
+        ofs << merged_netlist;
         ofs.close();
         
         pimpl_->netlist_file = temp_file;
-        pimpl_->netlist_string = netlist_content;
+        pimpl_->netlist_string = merged_netlist;
         pimpl_->netlist_loaded = true;
         pimpl_->engine = "Xyce";
         
         if (pimpl_->verbose) {
             std::cout << "[" << pimpl_->engine << "] Loading netlist from string (" 
-                      << netlist_content.length() << " chars)" << std::endl;
+                      << merged_netlist.length() << " chars)" << std::endl;
         }
         
         return true;
@@ -264,6 +277,59 @@ void XyceSimulator::setNetlistParameters(const std::vector<std::pair<std::string
 
 void XyceSimulator::setPluginLibraries(const std::vector<std::string>& pluginLibraries) {
     pimpl_->plugin_libraries = pluginLibraries;
+}
+
+void XyceSimulator::registerSubcircuit(const std::string& name, const std::string& definition) {
+    if (definition.empty()) {
+        return;
+    }
+
+    if (!name.empty()) {
+        for (auto& entry : pimpl_->custom_subcircuits) {
+            if (entry.first == name) {
+                entry.second = definition;
+                return;
+            }
+        }
+    }
+
+    pimpl_->custom_subcircuits.push_back(std::make_pair(name, definition));
+}
+
+void XyceSimulator::addCustomSnippet(const std::string& snippet) {
+    if (!snippet.empty()) {
+        pimpl_->custom_snippets.push_back(snippet);
+    }
+}
+
+void XyceSimulator::addCustomIncludeFile(const std::string& filepath) {
+    if (!filepath.empty()) {
+        pimpl_->custom_include_files.push_back(makeAbsolutePath(filepath));
+    }
+}
+
+void XyceSimulator::clearCustomComponents() {
+    pimpl_->custom_include_files.clear();
+    pimpl_->custom_snippets.clear();
+    pimpl_->custom_subcircuits.clear();
+}
+
+std::string XyceSimulator::getCustomPrelude() const {
+    std::ostringstream out;
+
+    for (const auto& includePath : pimpl_->custom_include_files) {
+        out << ".include \"" << includePath << "\"\n";
+    }
+
+    for (const auto& snippet : pimpl_->custom_snippets) {
+        out << ensureTrailingNewline(snippet);
+    }
+
+    for (const auto& subckt : pimpl_->custom_subcircuits) {
+        out << ensureTrailingNewline(subckt.second);
+    }
+
+    return out.str();
 }
 
 std::string XyceSimulator::getPrnFilePath() const {

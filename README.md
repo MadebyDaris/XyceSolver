@@ -267,6 +267,27 @@ By default, the project prefers shared libraries. To use static linking with an 
 cmake -DXYCE_ROOT=$HOME/XyceInstall/Serial -DTRILINOS_ROOT=$HOME/XyceLibs/Serial -DXYCE_LINK_STATIC=ON ..
 ```
 
+### CxxWrap Module (Julia Bridge)
+
+The build now produces a reusable shared library:
+- `libxycesolver_core.so`
+
+You can also request an optional CxxWrap module target:
+
+```bash
+cmake \
+    -DXYCE_ROOT=$HOME/XyceInstall/Serial \
+    -DTRILINOS_ROOT=$HOME/XyceLibs/Serial \
+    -DBUILD_CXXWRAP_MODULE=ON \
+    ..
+make -j$(nproc)
+```
+
+If `JlCxx` is found, CMake builds:
+- `xycesolver_julia` (module target from `bindings/cpp/jl_xyce_module.cpp`)
+
+If `JlCxx` is missing, the core library and CLI still build and CMake prints a warning.
+
 ## Installing Xyce
 
 Refer to the detailed [Building Xyce Guide](docs/build.md) for:
