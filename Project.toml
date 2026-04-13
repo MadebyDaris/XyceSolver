@@ -1,0 +1,10 @@
+name = "XyceSolver_jll"
+uuid = "7b6e6b8f-6a2f-4f9c-89d0-0d4b9f7a6e31"
+version = "0.1.0"
+authors = ["MadebyDaris <daris.idirene@gmail.com>"]
+
+[deps]
+Libdl = "8f399da3-3557-5675-b5ff-fb832c97cbdb"
+
+[compat]
+julia = "1.10"
