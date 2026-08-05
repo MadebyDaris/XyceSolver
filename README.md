@@ -67,13 +67,29 @@ Reference article: [Build Xyce from Source for ADMS Verilog-A Model Integration]
 
 #### Step 3: Build the Project
 
+You can use the provided build script for a zero-configuration automated build. By default, it looks for Xyce and Trilinos in `$HOME/XyceInstall/Serial` and `$HOME/XyceLibs/Serial`.
+
+```bash
+./build.sh
+```
+
+If your Xyce/Trilinos paths are different, you can export them first:
+
+```bash
+export XYCE_ROOT=/custom/path/to/Xyce
+export TRILINOS_ROOT=/custom/path/to/Trilinos
+./build.sh
+```
+
+Alternatively, you can build it manually with CMake:
+
 ```bash
 mkdir build && cd build
 cmake -DXYCE_ROOT=$HOME/XyceInstall/Serial -DTRILINOS_ROOT=$HOME/XyceLibs/Serial ..
 make -j$(nproc)
 ```
 
-For a static install, build both dependencies with `static` and configure the project with `-DXYCE_LINK_STATIC=ON`.
+For a static install, build both dependencies with `static` and configure the project manually with `-DXYCE_LINK_STATIC=ON`.
 
 #### Step 4: Run Examples
 
